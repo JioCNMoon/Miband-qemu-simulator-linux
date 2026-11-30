@@ -5,6 +5,7 @@
 #include <glib.h>
 #include <zlib.h>
 #include "bes_host_file.h"
+#include <stdbool.h>
 #include <sys/stat.h>
 #include <fcntl.h>
 #include <unistd.h>
@@ -92,18 +93,10 @@ MiBandStore *miband_store_open_geometry(const char *path,const uint8_t base[32],
     if (s->lock<0 || bes_file_lock(s->lock)) fail("state is locked or inaccessible");
     s->fd=g_open(path,O_RDWR|O_BINARY|O_CLOEXEC|O_NOFOLLOW,0600);
     uint8_t header[64]={0},*nor=g_malloc(nor_bytes);
+    uint32_t seed_crc=crc32(0,seed,nor_bytes);
+    bool create_state=false;
     if (s->fd<0 && errno==ENOENT) {
-        s->fd=g_open(path,O_RDWR|O_CREAT|O_EXCL|O_BINARY|O_CLOEXEC|O_NOFOLLOW,0600);
-        if (s->fd<0) fail("cannot create state");
-        memcpy(header,"MBFLASH1",8);
-        put32(header+8,nor_bytes);put32(header+12,page_bytes);put32(header+16,page_count);
-        put32(header+20,crc32(0,seed,nor_bytes));
-        memcpy(header+32,base,32);
-        write_all(s->fd,header,sizeof(header));write_all(s->fd,seed,nor_bytes);sync_file(s->fd);
-        char *parent=g_path_get_dirname(path);
-        if (bes_dir_sync(parent)) fail("directory sync failed");
-        g_free(parent);
-        memcpy(nor,seed,nor_bytes);
+        create_state=true;
     } else {
         struct stat st;
         if (s->fd<0 || fstat(s->fd,&st) || !S_ISREG(st.st_mode)) fail("not a regular state file");
@@ -112,6 +105,35 @@ MiBandStore *miband_store_open_geometry(const char *path,const uint8_t base[32],
             get32(header+16)!=page_count || memcmp(header+32,base,32)) fail("wrong base image or state header");
         if (read_all(s->fd,nor,nor_bytes)!=nor_bytes || crc32(0,nor,nor_bytes)!=get32(header+20))
             fail("initial NOR checksum mismatch");
+        /* The initial NOR image is baked into this journal (header+20). When
+         * the host regenerates nor-seed.bin -- e.g. new factory.prop boot-state
+         * keys -- replaying the old journal would restore the previous NOR/NV
+         * and shadow the updated values (the "still stuck on language page"
+         * symptom). Detect the fingerprint mismatch and retire the stale
+         * journal instead of silently overriding the new image. */
+        if (get32(header+20)!=seed_crc) {
+            close(s->fd);
+            char *stale=g_strdup_printf("%s.stale",path);
+            unlink(stale);
+            if (g_rename(path,stale)<0) fail("cannot retire stale flash journal");
+            g_free(stale);
+            s->fd=-1;  /* unified creation block below will open it again */
+            create_state=true;
+            fprintf(stderr,"miband flash store: NOR seed changed; retired stale journal\n");
+        }
+    }
+    if (create_state) {
+        s->fd=g_open(path,O_RDWR|O_CREAT|O_EXCL|O_BINARY|O_CLOEXEC|O_NOFOLLOW,0600);
+        if (s->fd<0) fail("cannot create state");
+        memcpy(header,"MBFLASH1",8);
+        put32(header+8,nor_bytes);put32(header+12,page_bytes);put32(header+16,page_count);
+        put32(header+20,seed_crc);
+        memcpy(header+32,base,32);
+        write_all(s->fd,header,sizeof(header));write_all(s->fd,seed,nor_bytes);sync_file(s->fd);
+        char *parent=g_path_get_dirname(path);
+        if (bes_dir_sync(parent)) fail("directory sync failed");
+        g_free(parent);
+        memcpy(nor,seed,nor_bytes);
     }
     restore(opaque,MB_STORE_NOR,0,nor,nor_bytes);g_free(nor);
     uint8_t rec[16];

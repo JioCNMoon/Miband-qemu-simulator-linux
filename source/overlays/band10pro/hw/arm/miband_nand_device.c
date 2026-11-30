@@ -164,11 +164,21 @@ void miband_nand_set_mass_files(MiBandNandDevice *nand, unsigned first_page,
          * /data/app/watchface/market/<id>/resource.bin.  Keep the generic
          * MASS copy for diagnostics, and expose the same path so a later
          * Bluetooth set-current request follows the firmware's normal lookup
-         * path.  Xiaomi .bin packages store a 24-byte ID field at +0x22. */
-        if (watchface_size >= 34) {
-            const uint8_t *id = watchface + 34;
+         * path.
+         *
+         * The 24-byte ASCII ID field moved across releases: older packages put
+         * it at +0x22 (34) while current v29/Canopus packages use +0x28 (40).
+         * The two windows overlap, so probing must not let one clobber the
+         * other. Prefer the newer +0x28 offset (what the p67cn firmware reads)
+         * and only fall back to +0x22 when +0x28 holds no plausible ID. */
+        static const unsigned id_offsets[] = { 40, 34 };
+        for (unsigned i = 0; i < G_N_ELEMENTS(id_offsets) && !watchface_id[0]; i++) {
+            unsigned off = id_offsets[i];
+            if (watchface_size < off + 9) continue;
+            const uint8_t *id = watchface + off;
             unsigned count = 0;
-            while (count < 24 && id[count] >= 0x21 && id[count] <= 0x7e)
+            while (count < 24 && off + count < watchface_size &&
+                   id[count] >= 0x21 && id[count] <= 0x7e)
                 count++;
             if (count >= 9 && count < sizeof(watchface_id)) {
                 memcpy(watchface_id, id, count);
@@ -179,6 +189,17 @@ void miband_nand_set_mass_files(MiBandNandDevice *nand, unsigned first_page,
                            "watchface.bin", watchface, watchface_size);
         row = overlay_file(nand, row, &page_index, object++, 259,
                            "active.bin", watchface, watchface_size);
+        /* NOTE (P0-1/P0-3, known limitation): the p67cn firmware only rebuilds
+         * its selectable-watchface list (watchface_list.json) when the value it
+         * reads as "frameware version" changes; otherwise it logs
+         * "frameware version not update, don't reload watchface".  This QEMU
+         * overlay exposes the installed resource.bin at the firmware's normal
+         * lookup path, but the list rebuild itself is gated inside the guest
+         * firmware and cannot be forced from the device-model side without
+         * changing guest code.  The reliable remaining path is a GDB call to
+         * add_watchface_to_list (0xCCFC7B8) on a running guest, or making the
+         * guest-visible firmware_version differ after install.  Kept as a
+         * documented limitation rather than risking the working overlay. */
         if (watchface_id[0]) {
             unsigned market = object++;
             unsigned installed = object++;
