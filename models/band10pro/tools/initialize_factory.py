@@ -61,7 +61,16 @@ def create_factory(source, out, address):
                      'ro.factory.mac_bt', 'ro.factory.sku')
     if props.get('ro.factory.gnss.chip') == 'AG3335M':
         identity_keys += ('ro.factory.gnss.chip',)
-    props = {key: props[key] for key in identity_keys}
+    # Optional boot-state overrides for the simulator: these make the guest
+    # firmware treat the device as already initialised so it boots straight to
+    # the home screen instead of the language/setup wizard. They are inert on
+    # real hardware and only present when explicitly listed in factory.prop.
+    boot_state_keys = ('persist.system_mode', 'ro.factory.finish_flag',
+                       'ro.factory.finished', 'ro.user.mode', 'persist.setup_wizard',
+                       'persist.selected_local', 'persist.locale',
+                       'persist.system_novice_guidance')
+    keep_keys = identity_keys + tuple(k for k in boot_state_keys if k in props)
+    props = {key: props[key] for key in keep_keys}
     content = ''.join(f'{key}={value}\n' for key, value in props.items()).encode('utf8')
     # p67's running LittleFS is built with LFS_NAME_MAX=96.  The
     # library default (255) is rejected by its mount operation.
