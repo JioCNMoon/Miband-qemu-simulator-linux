@@ -993,6 +993,37 @@ static void miband_set_install_file(Object *obj, const char *value,
                                        (uint8_t)type,
                                        (const uint8_t *)contents, length)) {
         error_setg(errp, "install-file could not commit payload to flash journal");
+        g_free(contents);
+        return;
+    }
+
+    /* A MASS install is not just a blob in flash: on real hardware the
+     * companion follows the transfer with a WATCHFACE install-success
+     * notification, which makes the firmware register the dial in its
+     * watchface_list.json (and load its Lua/ELF).  install-file previously
+     * only committed the blob, so the dial never entered the list.  Emit the
+     * same install-result notification here to close that gap. */
+    if (type == MIBAND_XIAOMI_MASS_WATCHFACE) {
+        static const unsigned id_offsets[] = { 40, 34 };
+        char id[25] = { 0 };
+        for (unsigned i = 0; i < G_N_ELEMENTS(id_offsets) && !id[0]; i++) {
+            unsigned off = id_offsets[i];
+            unsigned count = 0;
+            if (length < off + 9) continue;
+            const uint8_t *p = (const uint8_t *)contents + off;
+            while (count < sizeof(id) - 1 && off + count < length &&
+                   p[count] >= 0x21 && p[count] <= 0x7e)
+                count++;
+            if (count >= 9) {
+                memcpy(id, p, count);
+                id[count] = 0;
+            }
+        }
+        if (id[0]) {
+            miband_bt_notify_watchface_install(&s->bt, id);
+            qemu_log_mask(LOG_GUEST_ERROR,
+                          "install-file: notified watchface install for %s\n", id);
+        }
     }
     g_free(contents);
 }

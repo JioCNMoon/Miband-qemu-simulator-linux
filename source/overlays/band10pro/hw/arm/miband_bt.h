@@ -139,6 +139,10 @@ void miband_bt_set_mass_commit(MiBandBt *bt,
                                void *opaque);
 void miband_bt_set_mass_types(MiBandBt *bt, const uint8_t *types, unsigned count);
 void miband_bt_set_mass_slice_length(MiBandBt *bt, uint32_t length);
+/* Emit a Xiaomi WATCHFACE install-success notification to the guest, as the
+ * companion app does over BLE after a MASS transfer. This makes the firmware
+ * register the dial in watchface_list.json (its own writer, no 131-byte cap). */
+bool miband_bt_notify_watchface_install(MiBandBt *bt, const char *id);
 void miband_bt_connect_tx_irq(MiBandBt *bt, unsigned channel, qemu_irq irq);
 void miband_bt_connect_rx_irq(MiBandBt *bt, unsigned channel, qemu_irq irq);
 bool miband_bt_read(MiBandBt *bt, hwaddr address, unsigned size,

@@ -63,6 +63,22 @@ static void miband_bt_queue_install_result(MiBandBt *bt, MiBandHciGatt *gatt,
     }
 }
 
+bool miband_bt_notify_watchface_install(MiBandBt *bt, const char *id)
+{
+    MiBandXiaomiPbRequest request;
+    uint8_t seq;
+
+    if (!bt || !bt->gatt || !id || !*id) return false;
+    memset(&request, 0, sizeof(request));
+    request.kind = MIBAND_XIAOMI_PB_WATCHFACE_PREPARE;
+    request.data_type = MIBAND_XIAOMI_MASS_WATCHFACE;
+    g_strlcpy(request.id, id, sizeof(request.id));
+    request.version_code = 2;
+    seq = (uint8_t)(bt->connection_sequence ? bt->connection_sequence : 1);
+    miband_bt_queue_install_result(bt, bt->gatt, &request, seq);
+    return true;
+}
+
 #define BT_REG_BASE 0xd0220000
 #define BT_REG_SIZE 0x10000
 #define BT_DIGITAL_BASE 0xd0310000
