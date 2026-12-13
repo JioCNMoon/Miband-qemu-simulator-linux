@@ -189,17 +189,31 @@ void miband_nand_set_mass_files(MiBandNandDevice *nand, unsigned first_page,
                            "watchface.bin", watchface, watchface_size);
         row = overlay_file(nand, row, &page_index, object++, 259,
                            "active.bin", watchface, watchface_size);
-        /* NOTE (P0-1/P0-3, known limitation): the p67cn firmware only rebuilds
-         * its selectable-watchface list (watchface_list.json) when the value it
-         * reads as "frameware version" changes; otherwise it logs
-         * "frameware version not update, don't reload watchface".  This QEMU
-         * overlay exposes the installed resource.bin at the firmware's normal
-         * lookup path, but the list rebuild itself is gated inside the guest
-         * firmware and cannot be forced from the device-model side without
-         * changing guest code.  The reliable remaining path is a GDB call to
-         * add_watchface_to_list (0xCCFC7B8) on a running guest, or making the
-         * guest-visible firmware_version differ after install.  Kept as a
-         * documented limitation rather than risking the working overlay. */
+        /* NOTE (P0-1/P0-3, known limitation -- root cause confirmed 2026-12-13):
+         * UART traces show the p67cn firmware rebuilds its selectable-watchface
+         * list only when the "firmware_version" in /data/app/watchface/
+         * watchface_list.json changes; otherwise it logs "frameware version
+         * not update, don't reload watchface".  With a changed version it logs
+         * "frameware version update ... reload watchface file..." and rescans.
+         *
+         * The rescan only enumerates ROMFS /resource/watchface/<id>/resource.bin
+         * (built-in dials plus the in-image market dial 120917385439).  It does
+         * NOT walk /data/app/watchface/market/, so the installed resource.bin
+         * exposed below is invisible to the rebuild -- that is why a dial can
+         * be installed (P0-2) yet never appear in the list.
+         *
+         * On real hardware the companion core closes this gap over Bluetooth:
+         * MASS PrepareInfo -> transfer -> InstallResult, then
+         * request_watchface_list(), which makes the firmware register the dial.
+         * install-file here only commits the MASS blob to the journal and skips
+         * that protocol exchange; reproducing it (or injecting a YAFFS object
+         * into the ROMFS image) is the remaining work and is out of scope for
+         * this overlay.
+         *
+         * NOTE: the older suggestion to call add_watchface_to_list@0xCCFC7B8
+         * via GDB is DISPROVEN: 0xCCFC7B8 (~215 MB) is far above the AP code
+         * window (base 0x10000000 + 0x1c0000) in this synthetic machine, so the
+         * call lands outside any mapped region.  Do not retry it. */
         if (watchface_id[0]) {
             unsigned market = object++;
             unsigned installed = object++;
