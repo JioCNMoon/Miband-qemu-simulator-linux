@@ -1,0 +1,36 @@
+qemu-system-arm: info: best1503 board 'p67' (Xiaomi Smart Band 10 Pro); firmware: xip=0x0c0c0000 cached=0x2c0c0000 nc=0x280c0000 entry=0x0c0c0010 msp=0x2015fec0 size=0xd28190
+qemu-system-arm: info: bes.flash: loaded 0x1000000/0x1000000 bytes from '/tmp/emu/nor.img'
+qemu-system-arm: info: bes.flash: preserving existing AP image in NOR (runtime flash writes retained)
+qemu-system-arm: info: bes.flash: NAND id c8f4c8, 512 MiB, image '/tmp/emu/nand.img'
+system power on....
+
+
+
+CHIP=best1503
+KERNEL=NUTTX
+FLASH_DUAL_CHIP=1
+FLASH_BASE=0x2C000000
+FLASH_NC_BASE=0x28000000
+FLASH_SIZE=0x1000000
+OTA_CODE_OFFSET=0xC0000
+NV_REC_DEV_VER=2
+__userdata_start=<##BASE##>
+USER_SEC_SIZE=0x2000
+__aud_start=<##BASE##>
+AUD_SEC_SIZE=0
+__factory_start=<##BASE##>
+FACT_SEC_SIZE=0x2000
+BUILD_DATE=Aug  4 2026 17:01:58
+REV_INFO=:nx_bestbsp_ap
+
+------
+METAL_ID: 6
+------
+
+      320/I/NONE  /  0 | mpu[OK]: addr=0x00000000 len=0x00020000 ap_attr=2 mem_attr=1
+      320/I/NONE  /  0 | mpu[OK]: addr=0x00276400 len=0x00160000 ap_attr=1 mem_attr=1
+      320/I/NONE  /  0 | mpu[OK]: addr=0xD0200000 len=0x00010000 ap_attr=1 mem_attr=2
+      320/I/NONE  /  0 | sram_text start 200b2860 size 109e0
+      320/I/NONE  /  0 | fram start 2015fec0 size 0
+      320/I/NONE  /  0 | bes_chip_flash_init done:1
+[01/00 00:00:00] [ 0] [  WARN] [ap] nuttx_hal_pmu_rtc_enable: nuqemu-system-arm: terminating on signal 15 from pid 30281 (timeout)

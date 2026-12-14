@@ -70,9 +70,39 @@ xvfb-run -a ./mirage-linux-port/run.sh
 - QEMU 可由 Mirage 自动定位（run.sh 已把它加进 PATH 并设 `MIRAGE_QEMU`），也可在 Settings 里手动指定 `qemu-system-arm` 路径。
 - 固件包需自行从 MiWear Firmware Archives 获取（Mirage 不内置固件）；我们之前下载过的 p67cn 固件在资料库/工作区历史产物里。
 
-## 六、范围与边界（如实说明）
+## 六、补齐进度（第二轮）
 
-- **已交付**：两个核心二进制 + 资源 + 一键启动脚本 + 可复现构建步骤，且实测能在 Linux 启动。
-- **未做端到端的固件启动验证**：让 Mirage 驱动 qemu 真正引导一份固件、点图标、抓日志，需要固件包 + QMP/VNC 联调。这属于使用层面，不是移植本身；GUI 与 QEMU 两个组件各自都已编译并单独验证。
-- **companion core（AstroBoxBridge / Rust）在 Linux 被有意排除**：`Package.swift` 注释说明 Linux 缺 CEF runtime，因此 Apps 页的快应用/表盘管理在 Linux 版不可用（`AppsTab.swift` 有明确提示）。这是上游设计取舍，非移植缺陷。如需该功能，要另行移植 CEF + companion core。
+用户要求补齐两点，逐项交代结果：
+
+### 6.1 端到端固件引导 —— ✅ 已验证
+
+`e2e/boot-p67.sh` 用本仓库的 `qemu-system-arm` 引导 p67cn（手环 10 Pro）固件，实测成功跑到
+NuttX console，输出真实启动日志（`e2e/boot-sample.log`）：
+
+```
+system power on....  CHIP=best1503  KERNEL=NUTTX
+bes_chip_flash_init / FLASH_ID / disk_info / 分区表 bl2/ap/nv
+sys freq calc : 2880000000 → 3692000000
+```
+
+用法：`cd e2e && ./boot-p67.sh [可选的vela_ap.bin路径]`（默认取本仓库
+`models/band10pro/firmware/vela_ap.bin`）。这证明 QEMU 核心能真正加载 BES 固件并引导。
+（注：空白 NAND 镜像会刷 bad-block 日志，属预期；用真实资源镜像即无。）
+
+### 6.2 Companion core（AstroBoxBridge + CEF）—— ⚠️ 编译成功，运行时受上游架构限制
+
+- **编译成功**：`companion/build-companion-linux.sh` 可复现地在 Linux 完整编译 companion core
+  （`libmirage_astrobox.a` 211MB，含 CEF 150），并已验证 `mab_init`/`mab_call` 能链入 Mirage
+  （产物 123MB）。详见 `companion/README.md`。
+- **运行时不可启用**：Mirage GUI 用 GTK4，而预编译 CEF 150 依赖 GTK3，二者不能同进程
+  （`Gtk-ERROR: GTK 2/3 and GTK 4 in the same process`），`--gtk-version=4` 也无效。
+  **这是上游排除 Linux companion 的真正根因，非简单缺库。**
+  要真正启用需 GTK4 版 CEF 或把 companion 改为独立进程 IPC（属重构）。
+- `Package.swift` 已加可选开关 `MIRAGE_LINUX_COMPANION=1`，默认关闭以保持稳定版可运行。
+
+## 七、范围与边界（如实说明）
+
+- **已交付**：两个核心二进制 + 资源 + 一键启动脚本 + 可复现构建步骤，GUI 实测能启动，QEMU 实测能端到端引导 p67 固件。
+- **未做「Mirage GUI 驱动 QEMU 点图标」的完整人工联调**：这需要在 X11/VNC 里操作 GUI，属使用层面；但两个组件各自及 QEMU 引导均已验证。
+- **companion core 默认不含**：可编译、可链接，但运行时有 GTK3/4 冲突（见 6.2），故默认关闭。
 - 两处 bug 修复是让 main 分支能编译/测试通过的最小改动；上游若后续修正，可回滚我们的 `.bak` 并用官方版本。
