@@ -32,7 +32,7 @@ let withoutWindowsCompanion = ProcessInfo.processInfo.environment["MIRAGE_NO_COM
 // available. See README-移植说明.md.
 let linuxCompanion = ProcessInfo.processInfo.environment["MIRAGE_LINUX_COMPANION"] == "1"
 #if os(Linux)
-let companionCoreHosts: [Platform] = (withoutWindowsCompanion || !linuxCompanion) ? [.macOS] : [.macOS, .windows, .linux]
+let companionCoreHosts: [Platform] = (withoutWindowsCompanion || !linuxCompanion) ? [.macOS] : [.macOS, .linux]
 #else
 let companionCoreHosts: [Platform] = withoutWindowsCompanion ? [.macOS] : [.macOS, .windows]
 #endif
@@ -111,18 +111,29 @@ let package = Package(
                     "-Xlinker", "--end-group",
                     "-Xlinker", "-rpath", "-Xlinker", "$ORIGIN",
                     "-lcef",
-                    "-lgtk-3", "-lgdk-3", "-latk-1.0", "-lgio-2.0",
-                    "-lpango-1.0", "-lcairo", "-lgdk_pixbuf-2.0",
-                    "-lsoup-3.0", "-lwebkit2gtk-4.1",
+                    // GTK3/WebKit are deliberately NOT linked here. CEF 150 has
+                    // a GTK4 backend (--gtk-version=4) and libcef.so itself has
+                    // no GTK3 in its DT_NEEDED; the companion bridge's mab_*
+                    // path never creates a WebView. GTK3 must not be a DT_NEEDED
+                    // of this process or GTK4 aborts at startup. The gtk_*/wry
+                    // symbols referenced by dead staticlib objects are left as
+                    // lazy dynamic symbols (never called on the mab_* path).
+                    // Discard unreferenced code: the Rust staticlib carries GTK3/
+                    // WebView objects (function-level sections, no ctors) that the
+                    // mab_* path never calls. gc-sections removes them so their
+                    // GTK3-only symbols never reach the dynamic symbol table.
+                    "-Xlinker", "--gc-sections",
+                    "-Xlinker", "--unresolved-symbols=ignore-in-object-files",
+                    "-lgio-2.0", "-lpango-1.0", "-lcairo", "-lgdk_pixbuf-2.0",
                     "-lX11", "-lXcomposite", "-lXdamage", "-lXext",
                     "-lXfixes", "-lXrandr", "-lXrender", "-lXtst", "-lxcb",
                     "-lnss3", "-lgbm", "-ldrm", "-lasound",
-                    "-latk-bridge-2.0", "-lcups", "-lpangocairo-1.0",
+                    "-lcups", "-lpangocairo-1.0",
                     "-lharfbuzz", "-lfribidi", "-lexpat", "-lfontconfig",
                     "-lfreetype", "-lglib-2.0", "-lgobject-2.0", "-lgthread-2.0",
                     "-ldbus-1", "-lxkbcommon",
                     "-lresolv", "-ldl", "-lpthread", "-lm",
-                ], .when(platforms: [.linux])),
+                ], companionCorePlatforms),
                 // what `cargo rustc -- --print native-static-libs` lists for
                 // x86_64-pc-windows-msvc; the windows.0.x import libraries are
                 // copied next to the static library by build-companion-core.ps1

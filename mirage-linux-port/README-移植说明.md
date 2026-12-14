@@ -89,20 +89,22 @@ sys freq calc : 2880000000 → 3692000000
 `models/band10pro/firmware/vela_ap.bin`）。这证明 QEMU 核心能真正加载 BES 固件并引导。
 （注：空白 NAND 镜像会刷 bad-block 日志，属预期；用真实资源镜像即无。）
 
-### 6.2 Companion core（AstroBoxBridge + CEF）—— ⚠️ 编译成功，运行时受上游架构限制
+### 6.2 Companion core（AstroBoxBridge + CEF）—— ✅ 已修复，运行时可用
 
-- **编译成功**：`companion/build-companion-linux.sh` 可复现地在 Linux 完整编译 companion core
-  （`libmirage_astrobox.a` 211MB，含 CEF 150），并已验证 `mab_init`/`mab_call` 能链入 Mirage
-  （产物 123MB）。详见 `companion/README.md`。
-- **运行时不可启用**：Mirage GUI 用 GTK4，而预编译 CEF 150 依赖 GTK3，二者不能同进程
-  （`Gtk-ERROR: GTK 2/3 and GTK 4 in the same process`），`--gtk-version=4` 也无效。
-  **这是上游排除 Linux companion 的真正根因，非简单缺库。**
-  要真正启用需 GTK4 版 CEF 或把 companion 改为独立进程 IPC（属重构）。
-- `Package.swift` 已加可选开关 `MIRAGE_LINUX_COMPANION=1`，默认关闭以保持稳定版可运行。
+- **编译 + 运行时均成功**（2026-12-14）：`companion/build-companion-linux.sh` 可复现地在 Linux
+  完整编译 companion core（`libmirage_astrobox.a` 211MB，含 CEF 150），链入 Mirage 后
+  实测 GUI 正常启动无 GTK 崩溃，`mab_init`/`mab_call("status")` 运行时返回正常。详见 `companion/README.md`。
+- **此前"不可启用"结论已被证伪**：真正的崩溃根因不是 CEF（其 `DT_NEEDED` 不含 GTK3，且内置 GTK4
+  后端），而是 `Package.swift` 显式链接了 `-lgtk-3/-lwebkit2gtk`，把 GTK3 拖进 GTK4 进程。
+  修复为删除这些标志 + 加 `--gc-sections`/`--unresolved-symbols=ignore-in-object-files` 丢弃静态库里的
+  死代码 GTK3 符号；另修正 host 条件（误加 `.windows` 导致 WinUI 头文件缺失）。
+- `Package.swift` 有可选开关 `MIRAGE_LINUX_COMPANION=1`；默认二进制仍是稳定版（纯 GTK4，不含 companion）。
+  companion 版需本地构建（`libcef.so` strip 后约 249MB > GitHub 100MB 限制，不入库）。
 
 ## 七、范围与边界（如实说明）
 
 - **已交付**：两个核心二进制 + 资源 + 一键启动脚本 + 可复现构建步骤，GUI 实测能启动，QEMU 实测能端到端引导 p67 固件。
 - **未做「Mirage GUI 驱动 QEMU 点图标」的完整人工联调**：这需要在 X11/VNC 里操作 GUI，属使用层面；但两个组件各自及 QEMU 引导均已验证。
-- **companion core 默认不含**：可编译、可链接，但运行时有 GTK3/4 冲突（见 6.2），故默认关闭。
+- **companion core 默认不含**：稳定版二进制不含 companion（双击即用）；companion 已修复且运行时可用，
+  但需本地构建（CEF runtime 体积超限，见 6.2）。
 - 两处 bug 修复是让 main 分支能编译/测试通过的最小改动；上游若后续修正，可回滚我们的 `.bak` 并用官方版本。

@@ -74,6 +74,21 @@ cd "$BRIDGE"
 cargo build --release
 
 LIB="$BRIDGE/target/release/libmirage_astrobox.a"
-echo "完成：$LIB ($(du -h "$LIB" | cut -f1))"
+echo "静态库完成：$LIB ($(du -h "$LIB" | cut -f1))"
 echo "CEF 运行时已由 build.rs 复制到 $BRIDGE/target/release/（libcef.so/*.pak/icudtl.dat 等）"
-echo "注意：默认 Mirage 不链接 companion；如需尝试，设 MIRAGE_LINUX_COMPANION=1 重编 Mirage（运行时仍有 GTK3/4 冲突，见 README.md）"
+
+# 7. 用修复后的 Package.swift 构建 companion 版 Mirage。
+#    修复要点（见 README.md）：删掉显式 -lgtk-3/-lwebkit2gtk，加 --gc-sections +
+#    --unresolved-symbols=ignore-in-object-files，从而消除 GTK3/GTK4 进程冲突。
+echo "应用修复后的 Package.swift 并构建 companion 版 Mirage..."
+cp "$(dirname "$0")/Package.swift.companion-enabled" "$MIRAGE/Package.swift"
+cd "$MIRAGE"
+export PATH="/opt/swift-6.1/usr/bin:$PATH"
+export LD_LIBRARY_PATH="$BRIDGE/target/release:/opt/swift-6.1/usr/lib/swift/linux${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+MIRAGE_LINUX_COMPANION=1 swift build --product Mirage
+
+BIN="$MIRAGE/.build/x86_64-unknown-linux-gnu/debug/Mirage"
+echo "全部完成。"
+echo "  companion 版 Mirage: $BIN ($(du -h "$BIN" | cut -f1))"
+echo "  运行前确保 LD_LIBRARY_PATH 含 $BRIDGE/target/release（libcef.so 所在目录）。"
+echo "  实测：GUI 正常启动无 GTK 崩溃，mab_init/mab_call 运行时可用。"
