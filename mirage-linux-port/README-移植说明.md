@@ -67,6 +67,7 @@ xvfb-run -a ./mirage-linux-port/run.sh
 ```
 
 - Mirage 是固件/模拟器管理器：新建设备 → 选 Profile（含 Smart Band 10 Pro / Watch S5 等）→ 导入官方固件包 → 启动 → VNC 看屏幕、QMP/NSH 调试。
+- **UI 布局修复（2026-12-15）**：侧边栏原先三个并排按钮在 GTK4 下被挤压成竖排单字（"Fir-mwa-re…"）。改为对齐 macOS 原版——一个 "New Device" 按钮 + 一个 "Filter" 菜单（内含 Firmware Archives / Device Profiles），文字显示正常。源码快照见 `share/HubView.swift`。
 - QEMU 可由 Mirage 自动定位（run.sh 已把它加进 PATH 并设 `MIRAGE_QEMU`），也可在 Settings 里手动指定 `qemu-system-arm` 路径。
 - 固件包需自行从 MiWear Firmware Archives 获取（Mirage 不内置固件）；我们之前下载过的 p67cn 固件在资料库/工作区历史产物里。
 
