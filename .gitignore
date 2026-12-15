@@ -1,5 +1,8 @@
 /.build/
 /dist/
+# Mirage 端到端引导脚本产生的镜像/日志（可达 500MB+，勿入库）
+/mirage-linux-port/e2e/.run/
+/mirage-linux-port/e2e/.run*/
 # 原厂固件二进制：权利归原厂所有，本公开仓库不分发（仅保留清单与校验信息）
 /firmware/*/firmware.zip.part*
 /.vs/

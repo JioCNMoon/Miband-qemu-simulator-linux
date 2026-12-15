@@ -6,10 +6,36 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"          # 仓库根（mirage-linux-port 的上一级）
 QEMU="$HERE/../bin/qemu-system-arm"
 
-# vela_ap.bin：优先用本仓库 models/band10pro/firmware 下自带的，可用第 1 个参数覆盖
-AP="${1:-$ROOT/models/band10pro/firmware/vela_ap.bin}"
-if [ ! -f "$AP" ]; then
-    echo "错误：找不到 AP 固件 $AP（可传第 1 个参数指定 vela_ap.bin）" >&2
+# 固件不在公开仓库内（.gitignore 忽略 models/*/firmware/），按优先级自动搜索：
+#   1) 命令行第 1 个参数
+#   2) 环境变量 VELA_AP
+#   3) 常见本地位置
+find_firmware() {
+    local p
+    if [[ $# -ge 1 && -n "${1:-}" ]]; then
+        [[ -f "$1" ]] && { printf '%s' "$1"; return 0; }
+        echo "提示：指定的固件 $1 不存在，尝试自动搜索…" >&2
+    fi
+    [[ -n "${VELA_AP:-}" && -f "${VELA_AP}" ]] && { printf '%s' "$VELA_AP"; return 0; }
+    for p in \
+        "$ROOT/models/band10pro/firmware/vela_ap.bin" \
+        "$ROOT/firmware/band10pro/vela_ap.bin" \
+        "$ROOT/firmware/band10pro/vela_ap_p67cn.bin" \
+        "$HERE/vela_ap.bin"; do
+        [[ -f "$p" ]] && { printf '%s' "$p"; return 0; }
+    done
+    return 1
+}
+
+if ! AP=$(find_firmware "${1:-}"); then
+    cat >&2 <<'EOF'
+错误：找不到 p67cn 固件 vela_ap.bin（原厂固件不在本公开仓库分发）。
+请用以下任一方式提供：
+  1) 作为参数：   ./boot-p67.sh /路径/vela_ap.bin
+  2) 环境变量：   VELA_AP=/路径/vela_ap.bin ./boot-p67.sh
+  3) 放到仓库：   models/band10pro/firmware/vela_ap.bin（该目录已被 .gitignore 忽略）
+固件可从 MiWear Firmware Archives 等渠道合法获取，对应 p67cn / 3.101.043 版本。
+EOF
     exit 1
 fi
 
@@ -21,7 +47,7 @@ mkdir -p "$WORK"
 
 echo "引导 p67（best1503）: $AP"
 echo "QEMU: $("$QEMU" --version | head -1)"
-echo "---- 串口日志（console = UART2）开始，Ctrl-C / 20 秒后结束 ----"
+echo "---- 串口日志（console = UART2）开始，Ctrl-C / ${BOOT_SECS:-20} 秒后结束 ----"
 
 # p67 的 consoleUART=2，故前两个 -serial 丢弃、第三个接 stdio。
 timeout "${BOOT_SECS:-20}" "$QEMU" \

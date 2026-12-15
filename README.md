@@ -92,9 +92,29 @@ docs/                          原始技术文档 + BUILD-LINUX.md
 
 原 Windows 脚本（`build.cmd`、`Build.ps1`、`Launcher.ps1`、`*.ps1`、`*.cs`）均保留，便于对照。
 
+## Mirage GUI 版（另一套入口）
+
+除上面「源码自行编译」主线外，仓库还附带一套**已编译好二进制**的图形化管理器入口，位于 [`mirage-linux-port/`](mirage-linux-port/README-移植说明.md)。它把 [Mirage](https://github.com/AstralSightStudios/Mirage)（GUI 管理器，SwiftCrossUI/GtkBackend）和 qemu-miwear 核心（`dp-1700-exp` fork）的 Linux 构建产物打包在一起。
+
+```bash
+./mirage-linux-port/run.sh              # 启动 Mirage GUI（需本机 Swift 6.1 运行时，脚本会自动探测）
+xvfb-run -a ./mirage-linux-port/run.sh  # 无显示器时用虚拟显示
+cd mirage-linux-port/e2e && ./boot-p67.sh /路径/vela_ap.bin   # 命令行端到端引导 p67 固件验证
+```
+
+两套入口的关系：
+
+| | 主线（本 README 主体） | `mirage-linux-port/` |
+|---|---|---|
+| QEMU 核心 | 由 `build.sh` 从 `source/overlays/` 源码编译（QEMU 11.1.2，`xiaomi-q66nfc`/`bes1503`） | 预编译 `bin/qemu-system-arm`（qemu-miwear fork，机器 `miwear`/`best1700`） |
+| 使用方式 | `assemble_runtime.sh` + `Launch.sh`，命令行/Tkinter | Mirage GUI 管理设备/固件，或 `e2e/boot-p67.sh` 命令行引导 |
+| 适合场景 | 从源码构建、改硬件模型 | 快速体验、GUI 管理、端到端引导验证 |
+
+> 注意：`bin/Mirage` 动态链接 Swift 6.1 运行库，这些库**不随仓库分发**；`run.sh` 会按 `SWIFT_HOME` → PATH → 常见路径顺序自动探测，缺失时给出安装指引。原厂固件同样不在仓库内，`boot-p67.sh` 需传入本机固件路径。二进制以普通 Git 对象存储（非 LFS），仓库体积较大。详见 [移植说明](mirage-linux-port/README-移植说明.md)。
+
 ## 文档
 
-[Linux 构建说明](docs/BUILD-LINUX.md) · [硬件能力](docs/MODELS.md) · [架构](docs/ARCHITECTURE.md) · [源码布局](docs/SOURCE_LAYOUT.md) · [验证](docs/VERIFICATION.md) · [组件许可证](NOTICE.md)
+[Linux 构建说明](docs/BUILD-LINUX.md) · [硬件能力](docs/MODELS.md) · [架构](docs/ARCHITECTURE.md) · [源码布局](docs/SOURCE_LAYOUT.md) · [验证](docs/VERIFICATION.md) · [Mirage 移植](mirage-linux-port/README-移植说明.md) · [组件许可证](NOTICE.md)
 
 ## 许可与固件
 

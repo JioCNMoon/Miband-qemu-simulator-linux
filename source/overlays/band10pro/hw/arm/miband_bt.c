@@ -58,8 +58,18 @@ static void miband_bt_queue_install_result(MiBandBt *bt, MiBandHciGatt *gatt,
                                             sizeof(l1));
     if (pb_len && l2_len && l1_len &&
         !miband_hci_gatt_queue_notification(gatt, l1, l1_len)) {
+        /* queue_notification() rejects when there is no companion GATT
+         * session (connected==false), the queue is full, or the frame is too
+         * long.  The old message claimed "queue full" unconditionally, which
+         * was misleading: in the synthetic setup the usual cause is that no
+         * companion GATT/ MiWear session was ever established (CCCD not
+         * subscribed), so the install-result is dropped and the dial never
+         * enters watchface_list.json.  Keep the log honest about the cause
+         * being one of several without dereferencing the opaque GATT struct. */
         qemu_log_mask(LOG_GUEST_ERROR,
-                      "miband BT Xiaomi install result queue full\n");
+                      "miband BT Xiaomi install result NOT delivered "
+                      "(no companion GATT session, queue full, or frame too "
+                      "long); dial will not enter watchface_list.json\n");
     }
 }
 

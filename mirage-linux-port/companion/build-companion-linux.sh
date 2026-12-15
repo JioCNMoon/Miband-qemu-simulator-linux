@@ -1,12 +1,12 @@
 #!/bin/bash
 # 在 Linux 上编译 Mirage 的 companion core（AstroBoxBridge + CEF）。
 #
-# 重要前提：上游 Mirage 在 Linux 默认不启用 companion，根因是 GTK 版本冲突——
-# Mirage GUI 走 GTK4（SwiftCrossUI/GtkBackend），而预编译 CEF 150 依赖 GTK3，
-# 两者无法在同一进程共存（Gtk-ERROR: GTK 2/3 and GTK 4 in the same process）。
-# 本脚本能把 companion core 完整编译出来（已验证 libmirage_astrobox.a 生成、
-# mab_init/mab_call 可链入 Mirage），但要在运行时真正启用，需要 GTK4 版 CEF
-# 或把 companion 改为独立进程 IPC——见 companion/README.md。
+# 背景：上游 Mirage 在 Linux 默认不启用 companion。早期曾误判为「CEF 的 GTK3 与
+# Mirage 的 GTK4 无法同进程」，实测证伪——真正的崩溃根因是构建侧显式链接了
+# -lgtk-3/-lwebkit2gtk。本脚本用修复后的 Package.swift.companion-enabled
+# （删 GTK3 链接 + --gc-sections 丢弃死代码）编译，已验证 libmirage_astrobox.a
+# 生成、mab_init/mab_call 链入 Mirage 且运行时返回正常，GUI 启动无 GTK 崩溃。
+# 详见 companion/README.md（结论已与之一致）。
 set -euo pipefail
 
 MIRAGE="${1:-$(cd "$(dirname "$0")/../.." && pwd)/Mirage}"   # Mirage 源码树

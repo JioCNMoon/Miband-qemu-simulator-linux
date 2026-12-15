@@ -32,7 +32,7 @@
   },
   "public_identity_files": {
     "models/band11/config/factory/factory.prop": "e869cd35a6d72e45645cedb3352c63a077fe3499a846ae7c1aea136c7d288482",
-    "models/band10pro/config/factory/factory.prop": "2ac9b8b9953cb389e3def7ba20bbad8d69c720385628cbdcc191d9aa608e144f"
+    "models/band10pro/config/factory/factory.prop": "b16c85c695ad202e23cde0e0c3bd65407e0848f4ab8a6d0c1221b251755a59d4"
   },
   "source_layout": "compressed common source plus visible model overlays",
   "bluetooth_retested": false,

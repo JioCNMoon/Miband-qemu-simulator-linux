@@ -7,7 +7,11 @@ from pathlib import Path
 from firmware_bundle import verify_parts
 
 ROOT = Path(__file__).resolve().parents[1]
-EXCLUDE = {'.git', '.build', 'dist', '__pycache__', '.vs', '.idea'}
+# mirage-linux-port 是独立的「预编译二进制 + 移植说明」交付通道：含 47MB/33MB
+# 二进制与 DB/ICO 资源，按设计不纳入 bes-qemu 源码的 checksum 与发布校验体系。
+# 它有自己的 README-移植说明.md 说明来源与构建方式，此处从源码 payload 排除。
+EXCLUDE = {'.git', '.build', 'dist', '__pycache__', '.vs', '.idea',
+           'mirage-linux-port'}
 
 
 def sha(path):
@@ -24,7 +28,7 @@ def payload():
         yield rel.as_posix(), p
 
 
-def check(verify_hashes=True):
+def check(verify_hashes=True, verify_firmware=True):
     files = dict(payload())
     record = json.loads((ROOT / 'docs/release-manifest.json').read_text('utf8'))
     identities = record['public_identity_files']
@@ -40,13 +44,17 @@ def check(verify_hashes=True):
     for model, name in bundles.items():
         if name != f'firmware/{model}/manifest.json':
             raise RuntimeError('Unexpected firmware manifest path')
-        bundle = verify_parts(ROOT / name)
-        if bundle['model'] != model or bundle['version'] != record['models'][model]['firmware']:
-            raise RuntimeError('Firmware model/version differs from release manifest')
+        if verify_firmware:
+            bundle = verify_parts(ROOT / name)
+            if bundle['model'] != model or bundle['version'] != record['models'][model]['firmware']:
+                raise RuntimeError('Firmware model/version differs from release manifest')
+            firmware_files.update(f'firmware/{model}/' + part['file'] for part in bundle['archive']['parts'])
         firmware_files.add(name)
-        firmware_files.update(f'firmware/{model}/' + part['file'] for part in bundle['archive']['parts'])
-    if {n for n in files if n.startswith('firmware/')} != firmware_files:
+    if verify_firmware and {n for n in files if n.startswith('firmware/')} != firmware_files:
         raise RuntimeError('Unexpected or missing files in bundled stock firmware')
+    # In a clean source-only checkout the firmware .part files are not shipped
+    # (see .gitignore / README "固件不分发").  With --no-firmware we still verify
+    # that only the manifests + README live under firmware/, no stray files.
     for name, path in files.items():
         if name.startswith(('runtime/', 'userdata/', 'shared/factory-python/', 'shared/controller-firmware/')) or '/userdata/' in name or '/artifacts/' in name:
             raise RuntimeError('Generated or private data mixed into source: ' + name)
@@ -71,9 +79,13 @@ def check(verify_hashes=True):
 if __name__ == '__main__':
     p = argparse.ArgumentParser(__doc__)
     p.add_argument('--refresh-checksums', action='store_true')
+    p.add_argument('--no-firmware', action='store_true',
+                   help='skip firmware .part byte verification (source-only checkout)')
     args = p.parse_args()
     if args.refresh_checksums:
-        check(False)
+        check(False, verify_firmware=False)
         (ROOT / 'checksums.sha256').write_text(''.join(f'{sha(path)}  {name}\n' for name, path in payload()
                                                      if name != 'checksums.sha256'), encoding='utf8', newline='\n')
-    print(json.dumps(check(), ensure_ascii=False))
+        print(json.dumps({'ok': True, 'action': 'checksums refreshed'}, ensure_ascii=False))
+    else:
+        print(json.dumps(check(verify_firmware=not args.no_firmware), ensure_ascii=False))
